@@ -259,6 +259,29 @@ export abstract class BaseRequestForm implements OnInit, OnDestroy, OnChanges {
     }
 
     this.applyConstraintsToArrayFields(WORKFLOW_FIELD_CONSTRAINTS, ctx);
+    this.applyFinalStepRequiredFields(ctx);
+  }
+
+  /**
+   * Auditor credits/debits (requestTypeId 3/4): en el paso final (liberación)
+   * orderNumber y creditNumber son obligatorios.
+   */
+  private applyFinalStepRequiredFields(ctx: ConstraintContext): void {
+    const isAuditorType = ctx.requestTypeId === 3 || ctx.requestTypeId === 4;
+    const mustFill = isAuditorType && (ctx.step?.isFinalStep ?? false);
+
+    for (const field of ['orderNumber', 'creditNumber']) {
+      const control = this.form.get(field);
+      if (!control) {
+        continue;
+      }
+      if (mustFill) {
+        control.addValidators(Validators.required);
+      } else {
+        control.removeValidators(Validators.required);
+      }
+      control.updateValueAndValidity({ emitEvent: false });
+    }
   }
 
   protected applyConstraintsToArrayFields(_constraints: WorkflowFieldConstraint[], _ctx: ConstraintContext): void {
