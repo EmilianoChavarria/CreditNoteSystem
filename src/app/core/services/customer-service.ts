@@ -138,6 +138,8 @@ export interface ReturnOrderListEntry {
   updatedAt: string;
   chargeTypeId?: number | null;
   customRate?: number | null;
+  discountAmount?: number | string | null;
+  discountReason?: string | null;
   currency?: string | null;
   chargeType?: { percentage: number } | null;
   items: ReturnOrderListItem[];
@@ -323,6 +325,16 @@ export class CustomerService {
         console.log(error);
         return throwError(() => error);
       })
+    );
+  }
+
+  updateReturnOrderDiscount(
+    returnOrderId: number,
+    payload: { discountAmount: number | null; discountReason: string | null },
+  ): Observable<void> {
+    return this._httpService.patch<void>(`/return-orders/${returnOrderId}/discount`, payload).pipe(
+      map(() => undefined),
+      catchError(error => throwError(() => error)),
     );
   }
 
