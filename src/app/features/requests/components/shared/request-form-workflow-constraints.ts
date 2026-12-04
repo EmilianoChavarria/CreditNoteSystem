@@ -115,6 +115,13 @@ export const WORKFLOW_FIELD_CONSTRAINTS: WorkflowFieldConstraint[] = [
     arrayFields: ['replenishmentAccepted', 'replenishmentReason'],
   },
   {
+    // Descuento de devolución de material: habilitado al crear (sin paso) y solo para
+    // REQUESTER / REQUESTER-PROCESSOR; cualquier otro rol lo ve deshabilitado.
+    disableWhen: ({ step, assignedRoleName }) =>
+      !!step && assignedRoleName !== 'REQUESTER' && assignedRoleName !== 'REQUESTER / PROCESSOR',
+    fields: ['discountAmount', 'discountReason'],
+  },
+  {
     // Habilitado al crear (sin paso) y en el paso 1 del flujo.
     // A partir del paso 2 en adelante queda deshabilitado.
     disableWhen: ({ step }) => !!step && step.stepOrder !== 1,

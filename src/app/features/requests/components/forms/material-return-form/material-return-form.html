@@ -528,18 +528,16 @@
                                         <label class="flex flex-col gap-1 font-medium">
                                             <span>{{ 'NEW_REQUEST_FORM.DISCOUNT' | translate }}</span>
                                             <input type="number" min="0" step="0.01" placeholder="0.00"
-                                                [value]="discountAmount() > 0 ? discountAmount() : ''"
+                                                formControlName="discountAmount"
                                                 (blur)="onDiscountAmountBlur($event)"
-                                                [disabled]="!canEditDiscount() || isSavingDiscount()"
                                                 class="w-28 rounded border border-amber-300 bg-white px-1.5 py-0.5 text-xs text-amber-900 focus:outline-none focus:ring-1 focus:ring-amber-500 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:opacity-60" />
                                         </label>
                                         @if (discountAmount() > 0) {
                                         <label class="flex min-w-[12rem] flex-1 flex-col gap-1 font-medium">
                                             <span>{{ 'NEW_REQUEST_FORM.DISCOUNT_REASON' | translate }}<span
                                                     class="text-red-500">*</span></span>
-                                            <input type="text" maxlength="255" [value]="discountReason()"
+                                            <input type="text" maxlength="255" formControlName="discountReason"
                                                 (blur)="onDiscountReasonBlur($event)"
-                                                [disabled]="!canEditDiscount() || isSavingDiscount()"
                                                 [class]="discountReasonMissing() ? 'w-full rounded border border-red-500 bg-white px-1.5 py-0.5 text-xs focus:outline-none disabled:bg-gray-100' : 'w-full rounded border border-amber-300 bg-white px-1.5 py-0.5 text-xs text-amber-900 focus:outline-none focus:ring-1 focus:ring-amber-500 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:opacity-60'" />
                                             @if (discountReasonMissing()) {
                                             <span class="text-red-500">{{ 'NEW_REQUEST_FORM.DISCOUNT_REASON_REQUIRED' | translate }}</span>

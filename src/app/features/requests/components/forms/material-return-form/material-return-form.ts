@@ -78,11 +78,6 @@ export class MaterialReturnForm extends BaseRequestForm {
   protected readonly discountAmount = signal<number>(0);
   protected readonly discountReason = signal<string>('');
   protected readonly isSavingDiscount = signal<boolean>(false);
-  /** Solo el REQUESTER (o quien está creando la solicitud) puede capturar el descuento. */
-  protected readonly canEditDiscount = computed(() => {
-    const { step, assignedRoleName } = this.currentConstraintCtx();
-    return !step || assignedRoleName === 'REQUESTER' || assignedRoleName === 'REQUESTER / PROCESSOR';
-  });
   protected readonly discountReasonMissing = computed(() =>
     this.discountAmount() > 0 && this.discountReason().trim().length === 0
   );
@@ -201,6 +196,9 @@ export class MaterialReturnForm extends BaseRequestForm {
   protected override createForm(): FormGroup {
     const base = super.createForm();
     base.addControl('materialItems', new FormArray([]));
+    // Habilitación controlada por WORKFLOW_FIELD_CONSTRAINTS (solo REQUESTER).
+    base.addControl('discountAmount', new FormControl<number | null>(null));
+    base.addControl('discountReason', new FormControl<string>(''));
     return base;
   }
 
@@ -270,7 +268,7 @@ export class MaterialReturnForm extends BaseRequestForm {
   }
 
   protected override getExtraPayloadKeysToExclude(): string[] {
-    return ['materialItems', 'replenishmentTotal', 'warehouseTotal'];
+    return ['materialItems', 'replenishmentTotal', 'warehouseTotal', 'discountAmount', 'discountReason'];
   }
 
   protected override onRequestCreated(requestId: number, _response: unknown): Observable<unknown> {
@@ -374,8 +372,7 @@ export class MaterialReturnForm extends BaseRequestForm {
         this.hasReturnCharge.set(hasCharge);
         this.returnChargePercent.set(chargePercent > 0 ? chargePercent : 0);
         this.chargeTypeId.set(effectiveChargeTypeId);
-        this.discountAmount.set(Number(materialReturn?.returnOrder?.discountAmount) || 0);
-        this.discountReason.set(materialReturn?.returnOrder?.discountReason ?? '');
+        this.setDiscount(Number(materialReturn?.returnOrder?.discountAmount) || 0, materialReturn?.returnOrder?.discountReason ?? '');
 
         const currency = materialReturn?.returnOrder?.currency;
         if (currency) {
@@ -425,8 +422,7 @@ export class MaterialReturnForm extends BaseRequestForm {
     this.hasReturnCharge.set(false);
     this.returnChargePercent.set(0);
     this.chargeTypeId.set(null);
-    this.discountAmount.set(0);
-    this.discountReason.set('');
+    this.setDiscount(0, '');
     this.orderId.set(orderId);
     this.isLoadingMaterialList.set(true);
     this.materialListError.set(null);
@@ -460,8 +456,7 @@ export class MaterialReturnForm extends BaseRequestForm {
         this.hasReturnCharge.set(hasCharge);
         this.returnChargePercent.set(chargePercent > 0 ? chargePercent : 0);
         this.chargeTypeId.set(effectiveChargeTypeId);
-        this.discountAmount.set(Number(order?.discountAmount) || 0);
-        this.discountReason.set(order?.discountReason ?? '');
+        this.setDiscount(Number(order?.discountAmount) || 0, order?.discountReason ?? '');
 
         const orderCurrency = order?.currency;
         if (orderCurrency) {
@@ -493,8 +488,7 @@ export class MaterialReturnForm extends BaseRequestForm {
     this.hasReturnCharge.set(false);
     this.returnChargePercent.set(0);
     this.chargeTypeId.set(null);
-    this.discountAmount.set(0);
-    this.discountReason.set('');
+    this.setDiscount(0, '');
     this.orderId.set(null);
     this.returnOrderRequestId.set(null);
     this.materialList.set([]);
@@ -512,20 +506,24 @@ export class MaterialReturnForm extends BaseRequestForm {
   }
 
   protected onDiscountAmountBlur(event: Event): void {
-    const input = event.target as HTMLInputElement | null;
-    const parsed = parseFloat(input?.value ?? '');
+    const parsed = parseFloat((event.target as HTMLInputElement | null)?.value ?? '');
     const value = Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed * 100) / 100 : 0;
-    if (input) input.value = value > 0 ? String(value) : '';
-    if (value === 0) this.discountReason.set('');
-    this.discountAmount.set(value);
+    this.setDiscount(value, value > 0 ? this.discountReason() : '');
     this.syncMaterialAmountsToForm();
     this.patchReturnOrderDiscount();
   }
 
   protected onDiscountReasonBlur(event: Event): void {
     const value = ((event.target as HTMLInputElement | null)?.value ?? '').trim();
-    this.discountReason.set(value);
+    this.setDiscount(this.discountAmount(), value);
     this.patchReturnOrderDiscount();
+  }
+
+  /** Mantiene en sincronía los signals (cálculo) y los controles del formulario. */
+  private setDiscount(amount: number, reason: string): void {
+    this.discountAmount.set(amount);
+    this.discountReason.set(reason);
+    this.form.patchValue({ discountAmount: amount > 0 ? amount : null, discountReason: reason }, { emitEvent: false });
   }
 
   private patchReturnOrderDiscount(): void {
