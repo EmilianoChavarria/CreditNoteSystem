@@ -13,6 +13,8 @@ export interface ReturnOrderRequestReturnOrder {
   notes: string | null;
   chargeTypeId: number | null;
   customRate?: number | null;
+  discountAmount?: number | string | null;
+  discountReason?: string | null;
   currency?: string;
   chargeType: ChargeType | null;
   createdAt: string;
