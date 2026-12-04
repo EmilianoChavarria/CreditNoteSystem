@@ -28,18 +28,24 @@ const ALL_SCOPE = 'all';
 export class SalesManage {
   private readonly bulkHistoryModal = viewChild(BulkForecastHistoryModal);
 
-  readonly years = [2024, 2025, 2026];
+  readonly years = [2026];
 
-  readonly activeYear = signal(new Date().getFullYear());
+  readonly activeYear = signal(this.years[0]);
   readonly distributors = signal<Distributor[]>([]);
   readonly loading = signal(false);
   readonly foreignDistributors = signal<Distributor[]>([]);
   readonly foreignLoading = signal(false);
   readonly downloadingTemplate = signal(false);
+  /** Tipo que se está exportando ahora mismo, para el spinner de cada botón. */
+  readonly exportingExcel = signal<'nacionales' | 'extranjeros' | null>(null);
   readonly refreshTrigger = signal(0);
 
   readonly isSalesManager = signal(false);
   readonly isForecastAdmin = signal(false);
+  /** SALES ENGINEER no aprueba: no ve el boton de pendientes por aprobar. */
+  readonly canSeePendingApprovals = signal(true);
+  /** GENERAL MANAGER no crea solicitudes: no ve el boton de mis solicitudes. */
+  readonly canSeeMyRequests = signal(true);
   readonly engineers = signal<AssignmentUser[]>([]);
   readonly selectedEngineer = signal<AssignmentUser | null>(null);
   readonly loadingEngineers = signal(false);
@@ -70,6 +76,12 @@ export class SalesManage {
     this.distributors().reduce((s, d) => s + (d.isGroup ? d.members?.length ?? 0 : 1), 0)
   );
 
+  /** Manager y admin eligen el alcance; el ingeniero solo exporta su cartera. */
+  readonly canChooseExportScope = computed(() => this.isSalesManager() || this.isForecastAdmin());
+
+  /** El objetivo anual (techo del forecast) solo lo fija SALES MANAGER o FORECAST ADMIN. */
+  readonly canEditAnnualTarget = computed(() => this.isSalesManager() || this.isForecastAdmin());
+
   readonly currentEngineerId = computed(() =>
     (this.isSalesManager() || this.isForecastAdmin())
       ? this.selectedEngineer()?.id ?? null
@@ -91,6 +103,10 @@ export class SalesManage {
     const isAdmin = roleName === 'FORECAST ADMIN';
     this.isSalesManager.set(isMgr);
     this.isForecastAdmin.set(isAdmin);
+    // El flujo termina en el SALES ENGINEER / MANAGER: el GENERAL MANAGER ya no
+    // aprueba forecast, así que tampoco ve las pendientes.
+    this.canSeePendingApprovals.set(roleName !== 'SALES ENGINEER' && roleName !== 'GENERAL MANAGER');
+    this.canSeeMyRequests.set(roleName !== 'GENERAL MANAGER');
 
     if (isMgr || isAdmin) {
       this.loadEngineers(isAdmin ? 'all' : 'my');
@@ -206,11 +222,41 @@ export class SalesManage {
     });
   }
 
+  /**
+   * 'engineer' exporta el ingeniero elegido; 'all' todo lo que permita el rol.
+   * `tipo` decide si el archivo trae los clientes nacionales o los extranjeros.
+   */
+  exportExcel(scope: 'engineer' | 'all', tipo: 'nacionales' | 'extranjeros'): void {
+    if (this.exportingExcel()) return;
+
+    const engineerId = scope === 'engineer' ? this.currentEngineerId() ?? undefined : undefined;
+    const year = this.activeYear();
+    const label = tipo === 'nacionales'
+      ? this.translate.instant('FORECAST.SALES_MANAGE.EXPORT_EXCEL_NATIONAL_FILE')
+      : this.translate.instant('FORECAST.SALES_MANAGE.EXPORT_EXCEL_FOREIGN_FILE');
+
+    this.exportingExcel.set(tipo);
+    this.forecastService.exportForecastExcel(year, engineerId, tipo).subscribe({
+      next: (blob) => {
+        this.exportingExcel.set(null);
+        this.exportService.downloadBlob(blob, `${label} ${year}.xls`);
+      },
+      error: (err) => {
+        this.exportingExcel.set(null);
+        this.toastr.error(err?.error?.message ?? this.translate.instant('FORECAST.SALES_MANAGE.EXPORT_EXCEL_ERROR'), this.translate.instant('FORECAST.SALES_MANAGE.TOAST_ERROR'));
+      },
+    });
+  }
+
   onPendingResolved(): void {
     this.loadPendingCount();
   }
 
   private loadPendingCount(): void {
+    if (!this.canSeePendingApprovals()) {
+      return;
+    }
+
     this.forecastService.getPendingApprovals().subscribe({
       next: (reqs) => this.pendingClientCount.set(reqs.length),
       error: () => {},

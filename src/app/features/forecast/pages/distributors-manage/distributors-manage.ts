@@ -106,12 +106,15 @@ export class DistributorsManage implements OnInit {
   ) {
     this.columns = [
       { key: 'idCliente', label: this.translate.instant('FORECAST.DISTRIBUTORS.COL_ID'), sortable: true, customTemplate: true },
+      { key: 'sapName', label: this.translate.instant('FORECAST.DISTRIBUTORS.COL_SAP_NAME'), sortable: true, customTemplate: true },
       { key: 'razonSocial', label: this.translate.instant('FORECAST.DISTRIBUTORS.COL_RAZON_SOCIAL'), sortable: true, customTemplate: true },
       { key: 'rfc', label: this.translate.instant('FORECAST.DISTRIBUTORS.COL_RFC'), sortable: true, customTemplate: true },
       { key: 'direccion', label: this.translate.instant('FORECAST.DISTRIBUTORS.COL_ADDRESS'), sortable: true, customTemplate: true },
       { key: 'emails', label: this.translate.instant('FORECAST.DISTRIBUTORS.COL_EMAILS'), sortable: false, customTemplate: true },
       { key: 'returnPercentage', label: this.translate.instant('FORECAST.DISTRIBUTORS.COL_RETURN'), sortable: false, customTemplate: true },
       { key: 'currency', label: this.translate.instant('FORECAST.DISTRIBUTORS.COL_CURRENCY'), sortable: false, customTemplate: true },
+      { key: 'salesEngineerName', label: this.translate.instant('FORECAST.DISTRIBUTORS.COL_SALES_ENGINEER'), sortable: false, customTemplate: true },
+      { key: 'salesManagerName', label: this.translate.instant('FORECAST.DISTRIBUTORS.COL_SALES_MANAGER'), sortable: false, customTemplate: true },
     ];
     this.acciones = [
       {

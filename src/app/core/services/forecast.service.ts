@@ -8,6 +8,8 @@ import { catchError, map, Observable, throwError } from 'rxjs';
 export interface ForecastClient {
   idCliente: string;
   razonSocial: string;
+  /** Nombre SAP del padrón: en forecast se muestra en lugar de la razón social. */
+  sapName?: string | null;
   direccion: string;
   rfc: string;
   correosForecast: string | null;
@@ -183,6 +185,10 @@ export interface ForecastCreditNote {
   entityType: ForecastEntityType;
   entityId: number;
   customerNumber: string;
+  /** Resueltos por el historial global; null en el historial por entidad. */
+  clientName?: string | null;
+  groupId?: number | null;
+  groupName?: string | null;
   year: number;
   month: number;
   returnPercentage: number;
@@ -279,7 +285,11 @@ export interface ForecastClientApi {
   isGroup?: false;
   idCliente: string;
   razonSocial: string;
+  /** Solo en clientes extranjeros: ARG = Argentina, el resto Centroamérica. */
+  countrycode?: string | null;
   year: number;
+  /** Techo anual: la suma de los 12 meses no puede rebasarlo. null = sin objetivo cargado. */
+  annualTarget?: string | number | null;
   months: ForecastMonthApi[];
 }
 
@@ -300,6 +310,8 @@ export interface ForecastGroupApi {
   id: number;
   razonSocial: string;
   year: number;
+  /** Techo anual del grupo. */
+  annualTarget?: string | number | null;
   months: ForecastMonthApi[];
   clients: ForecastGroupMemberApi[];
 }
@@ -342,13 +354,16 @@ export interface InvoiceProduct {
   importe: number;
   /** Importe en la moneda del cliente (la `moneda` de la factura). */
   importeConvertido: number;
-  clasificacion: string;
+  /** null cuando el producto todavía no tiene clasificación. */
+  clasificacion: string | null;
+  /** true para todo lo que no es Rodamientos, incluido lo que está sin clasificar. */
   excluido: boolean;
 }
 
 export interface InvoiceProductsBreakdown {
   totalFacturado: number;
-  totalNoRodamientos: number;
+  /** No Rodamientos + sin clasificar. */
+  totalExcluido: number;
   totalConsiderado: number;
 }
 
@@ -388,8 +403,25 @@ export interface Distributor {
   id: number;
   name: string;
   months: MonthEntry[];
+  /** Techo anual del forecast; null cuando no tiene objetivo cargado. */
+  annualTarget: number | null;
   isGroup?: boolean;
   members?: GroupMemberSales[];
+  /** Solo en clientes extranjeros: ARG = Argentina, el resto Centroamérica. */
+  countrycode?: string | null;
+}
+
+export interface AnnualTargetResult {
+  tipo: 'cliente' | 'clienteExtranjero';
+  id: number;
+  year: number;
+  annualTarget: number | null;
+  /** Suma de los 12 meses ya cargados. */
+  currentTotal: number;
+  /** true si esa suma rebasa el objetivo recién guardado: hay que reajustar los meses. */
+  needsAdjustment: boolean;
+  /** Cuánto sobra respecto al nuevo objetivo. */
+  excess: number;
 }
 
 export interface ChangeRequestUser {
@@ -415,8 +447,8 @@ export interface ChangeRequest {
   proposedAmount: string;
   status: 'pending' | 'approved' | 'rejected';
   currentStep: 'sales_manager' | 'general_manager';
-  submittedBy: ChangeRequestUser;
-  approver: ChangeRequestUser;
+  submittedBy: ChangeRequestUser | null;
+  approver: ChangeRequestUser | null;
   history: ChangeRequestHistory[];
   submittedAt: string;
 }
@@ -426,6 +458,21 @@ export interface ChangeRequestPayload {
   year: number;
   month: number;
   amount: number;
+}
+
+/** Error por mes devuelto por los endpoints de envío en lote. */
+export interface ChangeRequestBatchError {
+  idClient?: number;
+  distributorId?: number;
+  clientName: string | null;
+  year: number;
+  month: number;
+  message: string;
+}
+
+export interface ChangeRequestBatchResult<T> {
+  created: T[];
+  errors: ChangeRequestBatchError[];
 }
 
 export interface DistributorChangeRequestHistory {
@@ -467,6 +514,8 @@ export const CUSTOMER_CURRENCIES: readonly CustomerCurrency[] = ['USD', 'MXN'];
 
 export interface NationalCustomer {
   customerNumber: string;
+  /** Nombre SAP: en forecast se muestra en lugar de la razón social. */
+  sapName?: string | null;
   emails: string | null;
   returnPercentage: number | null;
   currency: CustomerCurrency | null;
@@ -486,6 +535,7 @@ export interface NationalCustomerCandidate {
 
 export interface CreateNationalCustomerPayload {
   customerNumber: string;
+  sapName?: string;
   emails?: string;
   returnPercentage?: number;
   currency?: CustomerCurrency;
@@ -502,9 +552,16 @@ export interface NationalCustomerPage {
 }
 
 export interface UpdateNationalCustomerPayload {
+  sapName?: string | null;
   emails?: string;
   returnPercentage?: number;
   currency?: CustomerCurrency;
+}
+
+/** Responsables del cliente nacional; viven en la tabla ext de la BD externa. */
+export interface UpdateClientExtPayload {
+  salesEngineerId?: number | null;
+  salesManagerId?: number | null;
 }
 
 function buildMonthEntries(months: ForecastMonthApi[]): MonthEntry[] {
@@ -519,11 +576,19 @@ function buildMonthEntries(months: ForecastMonthApi[]): MonthEntry[] {
   });
 }
 
+function parseAnnualTarget(value: string | number | null | undefined): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const parsed = parseFloat(String(value));
+  return isNaN(parsed) ? null : parsed;
+}
+
 function mapClientToDistributor(client: ForecastClientApi): Distributor {
   return {
     id: parseInt(client.idCliente),
     name: client.razonSocial,
     months: buildMonthEntries(client.months),
+    annualTarget: parseAnnualTarget(client.annualTarget),
+    countrycode: client.countrycode ?? null,
   };
 }
 
@@ -545,6 +610,7 @@ function mapGroupToDistributor(group: ForecastGroupApi): Distributor {
     name: group.razonSocial,
     isGroup: true,
     months: buildMonthEntries(group.months),
+    annualTarget: parseAnnualTarget(group.annualTarget),
     members: group.clients.map(mapGroupMemberSales),
   };
 }
@@ -616,6 +682,28 @@ export class ForecastService {
     );
   }
 
+  /**
+   * Fija el objetivo anual (techo) de un cliente/grupo o cliente extranjero.
+   * Con `amount` null se elimina el objetivo y la fila deja de tener techo.
+   * Siempre se acepta: si el forecast ya cargado lo rebasa, la respuesta viene
+   * con `needsAdjustment` para avisar que hay que reajustar los meses.
+   */
+  setAnnualTarget(
+    tipo: 'cliente' | 'clienteExtranjero',
+    id: number,
+    year: number,
+    amount: number | null
+  ): Observable<AnnualTargetResult | null> {
+    return this.httpService.put<AnnualTargetResult>(
+      `/forecast/annual-target/${tipo}/${id}/${year}`,
+      { amount },
+      this.withBearer()
+    ).pipe(
+      map((response: ApiResponse<AnnualTargetResult>) => response.data),
+      catchError((error) => throwError(() => error))
+    );
+  }
+
   submitChangeRequest(payload: ChangeRequestPayload): Observable<ChangeRequest> {
     return this.httpService.post<ChangeRequest>(
       '/forecast/change-requests',
@@ -623,6 +711,18 @@ export class ForecastService {
       this.withBearer()
     ).pipe(
       map((response: ApiResponse<ChangeRequest>) => response.data!),
+      catchError((error) => throwError(() => error))
+    );
+  }
+
+  /** Envía varios cambios de forecast de una sola vez (un correo por cliente). */
+  submitChangeRequestBatch(items: ChangeRequestPayload[]): Observable<ChangeRequestBatchResult<ChangeRequest>> {
+    return this.httpService.post<ChangeRequestBatchResult<ChangeRequest>>(
+      '/forecast/change-requests/batch',
+      { items },
+      this.withBearer()
+    ).pipe(
+      map((response: ApiResponse<ChangeRequestBatchResult<ChangeRequest>>) => response.data ?? { created: [], errors: [] }),
       catchError((error) => throwError(() => error))
     );
   }
@@ -657,9 +757,13 @@ export class ForecastService {
     );
   }
 
-  approveRequest(id: number): Observable<void> {
+  /**
+   * Aprueba TODAS las solicitudes pendientes del cliente. La aprobación de
+   * forecast es todo o nada: no existe resolución mes por mes.
+   */
+  approveClientRequests(idClient: number): Observable<void> {
     return this.httpService.post<unknown>(
-      `/forecast/change-requests/${id}/approve`,
+      `/forecast/change-requests/client/${idClient}/approve`,
       {},
       this.withBearer()
     ).pipe(
@@ -668,9 +772,10 @@ export class ForecastService {
     );
   }
 
-  rejectRequest(id: number): Observable<void> {
+  /** @see approveClientRequests */
+  rejectClientRequests(idClient: number): Observable<void> {
     return this.httpService.post<unknown>(
-      `/forecast/change-requests/${id}/reject`,
+      `/forecast/change-requests/client/${idClient}/reject`,
       {},
       this.withBearer()
     ).pipe(
@@ -696,6 +801,18 @@ export class ForecastService {
       this.withBearer()
     ).pipe(
       map((response: ApiResponse<DistributorChangeRequest>) => response.data!),
+      catchError((error) => throwError(() => error))
+    );
+  }
+
+  /** Envía varios cambios de forecast de distribuidor de una sola vez (un correo por distribuidor). */
+  submitDistributorChangeRequestBatch(items: DistributorChangeRequestPayload[]): Observable<ChangeRequestBatchResult<DistributorChangeRequest>> {
+    return this.httpService.post<ChangeRequestBatchResult<DistributorChangeRequest>>(
+      '/distributors/forecast/change-requests/batch',
+      { items },
+      this.withBearer()
+    ).pipe(
+      map((response: ApiResponse<ChangeRequestBatchResult<DistributorChangeRequest>>) => response.data ?? { created: [], errors: [] }),
       catchError((error) => throwError(() => error))
     );
   }
@@ -730,9 +847,10 @@ export class ForecastService {
     );
   }
 
-  approveDistributorRequest(id: number): Observable<void> {
+  /** Aprueba TODAS las solicitudes pendientes del distribuidor (todo o nada). */
+  approveDistributorRequests(distributorId: number): Observable<void> {
     return this.httpService.post<unknown>(
-      `/distributors/forecast/change-requests/${id}/approve`,
+      `/distributors/forecast/change-requests/distributor/${distributorId}/approve`,
       {},
       this.withBearer()
     ).pipe(
@@ -741,9 +859,10 @@ export class ForecastService {
     );
   }
 
-  rejectDistributorRequest(id: number): Observable<void> {
+  /** @see approveDistributorRequests */
+  rejectDistributorRequests(distributorId: number): Observable<void> {
     return this.httpService.post<unknown>(
-      `/distributors/forecast/change-requests/${id}/reject`,
+      `/distributors/forecast/change-requests/distributor/${distributorId}/reject`,
       {},
       this.withBearer()
     ).pipe(
@@ -752,10 +871,15 @@ export class ForecastService {
     );
   }
 
-  getInvoices(idClient: number, year: number, month: number): Observable<InvoiceSection[]> {
+  /**
+   * Facturas del mes. Sin `currency`, cada cliente viene en la moneda que tiene
+   * asignada (lo que necesita la vista de notas de crédito); pasando 'USD' se
+   * fuerza la conversión, como espera la vista de objetivos de venta.
+   */
+  getInvoices(idClient: number, year: number, month: number, currency?: 'USD' | 'MXN'): Observable<InvoiceSection[]> {
     return this.httpService.get<Invoice[] | GroupInvoicesApi>(
       `/forecast/${idClient}/${year}/${month}/invoices`,
-      this.withBearer()
+      { ...this.withBearer(), ...(currency ? { params: { currency } } : {}) }
     ).pipe(
       map((response: ApiResponse<Invoice[] | GroupInvoicesApi>) => {
         const data = response.data;
@@ -769,10 +893,10 @@ export class ForecastService {
     );
   }
 
-  getInvoiceProducts(idClient: number, year: number, month: number): Observable<InvoiceProductsEntry[]> {
+  getInvoiceProducts(idClient: number, year: number, month: number, currency?: 'USD' | 'MXN'): Observable<InvoiceProductsEntry[]> {
     return this.httpService.get<InvoiceProductsEntry[]>(
       `/forecast/${idClient}/${year}/${month}/invoices/products`,
-      this.withBearer()
+      { ...this.withBearer(), ...(currency ? { params: { currency } } : {}) }
     ).pipe(
       map((response: ApiResponse<InvoiceProductsEntry[]>) => response.data ?? []),
       catchError((error) => throwError(() => error))
@@ -800,8 +924,35 @@ export class ForecastService {
     );
   }
 
-  exportInvoicesExcel(idClient: number, year: number, month: number): Observable<Blob> {
-    return this.httpService.getBlob(`/forecast/${idClient}/${year}/${month}/invoices/export`);
+  exportInvoicesExcel(idClient: number, year: number, month: number, currency?: 'USD' | 'MXN'): Observable<Blob> {
+    return this.httpService.getBlob(
+      `/forecast/${idClient}/${year}/${month}/invoices/export`,
+      currency ? { currency } : undefined
+    );
+  }
+
+  /**
+   * Excel de la vista de forecast: por cliente/distribuidor un renglón de
+   * forecast y otro de ventas. Sin salesEngineerId el backend exporta todo lo
+   * que el rol permita (sus ingenieros, o el padrón completo para el admin).
+   */
+  /** `tipo` acota la exportación a una sola hoja; sin él vienen las dos. */
+  exportForecastExcel(
+    year: number,
+    salesEngineerId?: number,
+    tipo?: 'nacionales' | 'extranjeros'
+  ): Observable<Blob> {
+    const params: Record<string, string> = { year: String(year) };
+
+    if (salesEngineerId) {
+      params['salesEngineerId'] = String(salesEngineerId);
+    }
+
+    if (tipo) {
+      params['tipo'] = tipo;
+    }
+
+    return this.httpService.getBlob('/forecast/export/excel', params);
   }
 
   exportTemplate(salesEngineerId?: number): Observable<Blob> {
@@ -867,6 +1018,37 @@ export class ForecastService {
       this.withBearer()
     ).pipe(
       map((response: ApiResponse<ForecastGroupMonthBreakdown>) => response.data ?? null),
+      catchError((error) => throwError(() => error))
+    );
+  }
+
+  /**
+   * Historial global de notas de crédito de forecast. El backend acota por rol:
+   * el sales engineer solo ve su cartera, el manager la de sus ingenieros y el
+   * FORECAST ADMIN todas.
+   */
+  getForecastCreditNotesHistory(filters: {
+    year?: number;
+    month?: number;
+    salesEngineerId?: number;
+    tipo?: 'cliente' | 'grupo';
+    id?: number;
+  } = {}): Observable<ForecastCreditNote[]> {
+    const params: Record<string, string> = {};
+
+    if (filters.year) params['year'] = String(filters.year);
+    if (filters.month) params['month'] = String(filters.month);
+    if (filters.salesEngineerId) params['salesEngineerId'] = String(filters.salesEngineerId);
+    if (filters.tipo && filters.id) {
+      params['tipo'] = filters.tipo;
+      params['id'] = String(filters.id);
+    }
+
+    return this.httpService.get<ForecastCreditNote[]>(
+      '/forecast/credit-notes/history',
+      { ...this.withBearer(), params }
+    ).pipe(
+      map((response: ApiResponse<ForecastCreditNote[]>) => response.data ?? []),
       catchError((error) => throwError(() => error))
     );
   }
@@ -1063,6 +1245,18 @@ export class ForecastService {
       this.withBearer()
     ).pipe(
       map((response: ApiResponse<NationalCustomer>) => response.data!),
+      catchError((error) => throwError(() => error))
+    );
+  }
+
+  /** Actualiza los responsables (sales engineer / manager) del cliente nacional. */
+  updateClientExt(idCliente: string, payload: UpdateClientExtPayload): Observable<void> {
+    return this.httpService.put<void>(
+      `/forecast/clients/${encodeURIComponent(idCliente)}/ext`,
+      payload,
+      this.withBearer()
+    ).pipe(
+      map(() => undefined),
       catchError((error) => throwError(() => error))
     );
   }

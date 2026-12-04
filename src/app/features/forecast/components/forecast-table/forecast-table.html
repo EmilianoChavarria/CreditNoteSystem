@@ -10,20 +10,113 @@
       {{ 'FORECAST.TABLE.EMPTY' | translate }}
     </div>
   } @else {
-    <div class="overflow-x-auto">
+    @if (hasOverTargetRows()) {
+      <div class="mb-2 overflow-hidden rounded-lg border border-red-200 bg-red-50">
+        <button
+          type="button"
+          class="flex w-full items-center gap-2 px-4 py-2.5 text-left transition-colors hover:bg-red-100/60 hover:cursor-pointer"
+          (click)="toggleAlerts()">
+          <lucide-icon name="triangle-alert" size="15" class="shrink-0 text-red-500"></lucide-icon>
+          <span class="min-w-0 flex-1 text-xs font-semibold text-red-800">
+            {{ 'FORECAST.TABLE.ANNUAL_TARGET_PANEL_TITLE' | translate:{ count: overTargetRows().length } }}
+          </span>
+          @if (hasBlockedRows()) {
+            <span class="shrink-0 inline-flex items-center rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+              {{ 'FORECAST.TABLE.ANNUAL_TARGET_PANEL_BLOCKS' | translate:{ count: blockedRows().length } }}
+            </span>
+          }
+          <lucide-icon
+            name="chevron-right"
+            size="14"
+            class="shrink-0 text-red-400 transition-transform duration-200"
+            [class.rotate-90]="!alertsCollapsed()"></lucide-icon>
+        </button>
+
+        @if (!alertsCollapsed()) {
+          <div class="border-t border-red-200">
+            <p class="px-4 pt-2 text-[11px] text-red-700">
+              {{ 'FORECAST.TABLE.ANNUAL_TARGET_PANEL_HINT' | translate }}
+            </p>
+            <ul class="divide-y divide-red-100 px-2 py-2">
+              @for (row of overTargetRows(); track (row.isGroup ? 'g-' : 'c-') + row.id) {
+                <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-2 py-1.5">
+                  <div class="flex min-w-0 flex-1 flex-col">
+                    <div class="flex min-w-0 items-center gap-1.5">
+                      <span class="truncate text-xs font-semibold text-red-900">{{ row.name }}</span>
+                      @if (isBlocked(row)) {
+                        <span class="shrink-0 inline-flex items-center rounded-full bg-red-600 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white">
+                          {{ 'FORECAST.TABLE.ANNUAL_TARGET_PANEL_ROW_BLOCKED' | translate }}
+                        </span>
+                      }
+                    </div>
+                    <span class="text-[11px] text-red-700">
+                      {{ 'FORECAST.TABLE.ANNUAL_TARGET_PANEL_ROW' | translate:{
+                        total: (projectedTotal(row) | number:'1.0-0'),
+                        target: (row.annualTarget | number:'1.0-0'),
+                        over: (overTargetBy(row) | number:'1.0-0')
+                      } }}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    class="shrink-0 inline-flex items-center gap-1 rounded-md border border-red-300 bg-white px-2 py-1 text-[11px] font-semibold text-red-700 transition-colors hover:bg-red-100 hover:cursor-pointer"
+                    (click)="scrollToRow(row)">
+                    <lucide-icon name="eye" size="11"></lucide-icon>
+                    {{ 'FORECAST.TABLE.ANNUAL_TARGET_PANEL_GOTO' | translate }}
+                  </button>
+                </li>
+              }
+            </ul>
+          </div>
+        }
+      </div>
+    }
+
+    @if (hasDrafts()) {
+      <div class="sticky top-0 z-30 mb-2 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2.5">
+        <div class="flex items-center gap-2 text-xs text-blue-900">
+          <span class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-blue-600 px-1.5 text-[10px] font-bold text-white">
+            {{ draftCount() }}
+          </span>
+          <span>
+            {{ 'FORECAST.TABLE.PENDING_DRAFTS' | translate:{ months: draftCount(), clients: draftClientCount() } }}
+          </span>
+        </div>
+        <div class="flex min-w-0 items-center gap-2">
+          <button
+            type="button"
+            class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-600 transition-colors hover:bg-gray-50 hover:cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            [disabled]="savingDrafts()"
+            (click)="discardAllDrafts()">
+            {{ 'FORECAST.TABLE.DISCARD_ALL' | translate }}
+          </button>
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 rounded-md bg-[#ff8200] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#e57400] hover:cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            [disabled]="savingDrafts() || hasBlockedRows()"
+            [title]="hasBlockedRows() ? ('FORECAST.TABLE.ANNUAL_TARGET_BLOCKED_TOOLTIP' | translate) : ''"
+            (click)="saveDrafts()">
+            <lucide-icon name="save" size="13"></lucide-icon>
+            {{ (savingDrafts() ? 'FORECAST.TABLE.SAVING' : 'FORECAST.TABLE.SAVE_CHANGES') | translate }}
+          </button>
+        </div>
+      </div>
+    }
+
+    <div class="overflow-x-auto overscroll-x-contain">
       <table class="w-full text-sm">
         <thead>
           <tr class="border-b-2 border-gray-200 bg-gray-50">
-            <th class="sticky left-0 z-20 text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-gray-400 min-w-52 bg-gray-50 border-r border-gray-200">
+            <th class="sticky left-0 z-20 text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-gray-400 w-36 min-w-36 max-w-36 sm:w-72 sm:min-w-72 sm:max-w-72 bg-gray-50">
               {{ 'FORECAST.TABLE.COL_CLIENT' | translate }}
             </th>
-            <th class="px-3 py-3 min-w-32"></th>
+            <th class="sticky left-36 sm:left-72 z-20 px-1.5 sm:px-3 py-3 w-20 min-w-20 max-w-20 sm:w-48 sm:min-w-48 sm:max-w-48 bg-gray-50 border-r border-gray-200"></th>
             @for (month of MONTHS; track month) {
-              <th class="px-2 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-400 min-w-28">
+              <th class="px-2 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-400 min-w-24 sm:min-w-28">
                 {{ month }}
               </th>
             }
-            <th class="px-3 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-400 min-w-32">
+            <th class="px-3 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-400 min-w-24 sm:min-w-32">
               {{ 'FORECAST.TABLE.COL_TOTAL' | translate }}
             </th>
           </tr>
@@ -50,10 +143,10 @@
 <ng-template #clientRows let-dist>
 
   <!-- Forecast row -->
-  <tr class="border-t-2 border-gray-200 bg-gray-50/40">
+  <tr class="border-t-2 border-gray-200 bg-gray-50/40" [id]="rowDomId(dist)">
     <td rowspan="3"
-      class="sticky left-0 z-10 py-2 pr-4 pl-4 font-semibold text-sm align-middle bg-white border-r border-gray-200 whitespace-nowrap">
-      <div class="flex items-center gap-2">
+      class="sticky left-0 z-10 py-2 pr-2 pl-2 sm:pr-4 sm:pl-4 font-semibold text-sm align-middle bg-white whitespace-nowrap w-36 min-w-36 max-w-36 sm:w-72 sm:min-w-72 sm:max-w-72">
+      <div class="flex min-w-0 items-center gap-2">
         @if (dist.isGroup) {
           <button
             type="button"
@@ -68,30 +161,39 @@
         @if (mode() === 'client') {
           <button
             type="button"
-            class="text-left text-blue-700 hover:text-blue-900 hover:underline cursor-pointer transition-colors truncate"
+            class="min-w-0 truncate text-left text-xs sm:text-sm text-blue-700 hover:text-blue-900 hover:underline cursor-pointer transition-colors"
             (click)="openClientModal(dist)">
             {{ dist.name }}
           </button>
         } @else {
-          <span class="text-left text-gray-700 truncate">{{ dist.name }}</span>
+          <span class="min-w-0 truncate text-left text-xs sm:text-sm text-gray-700">{{ dist.name }}</span>
         }
         @if (dist.isGroup) {
-          <span class="shrink-0 inline-flex items-center rounded-full bg-orange-100 px-1.5 py-0.5 text-[9px] font-bold text-orange-700 uppercase">
+          <span class="shrink-0 hidden sm:inline-flex items-center rounded-full bg-orange-100 px-1.5 py-0.5 text-[9px] font-bold text-orange-700 uppercase">
             {{ 'FORECAST.TABLE.GROUP_BADGE' | translate }} · {{ dist.members?.length ?? 0 }} 
+          </span>
+        }
+        @if (exceedsTarget(dist)) {
+          <span
+            class="shrink-0 inline-flex items-center gap-1 rounded-full bg-red-100 px-1.5 py-0.5 text-[9px] font-bold text-red-700 uppercase"
+            [title]="'FORECAST.TABLE.ANNUAL_TARGET_EXCEEDED_TOOLTIP' | translate:{ target: dist.annualTarget, total: projectedTotal(dist), over: overTargetBy(dist) }">
+            <lucide-icon name="triangle-alert" size="10"></lucide-icon>
+            {{ 'FORECAST.TABLE.ANNUAL_TARGET_BADGE' | translate }}
           </span>
         }
       </div>
     </td>
-    <td class="px-3 py-1.5 whitespace-nowrap">
-      <span class="text-[11px] font-semibold text-gray-400 uppercase tracking-wide">{{ 'FORECAST.TABLE.LABEL_FORECAST' | translate }}</span>
+    <td class="sticky left-36 sm:left-72 z-10 px-1.5 sm:px-3 py-1.5 whitespace-nowrap bg-white border-r border-gray-200 w-20 min-w-20 max-w-20 sm:w-48 sm:min-w-48 sm:max-w-48">
+      <span class="block truncate text-[9px] sm:text-[11px] font-semibold text-gray-400 uppercase tracking-wide">{{ 'FORECAST.TABLE.LABEL_FORECAST' | translate }}</span>
     </td>
     @for (m of dist.months; track $index; let i = $index) {
       <td
         class="px-2 py-1.5 text-right text-xs text-gray-600 whitespace-nowrap transition-colors select-none"
-        [class.cursor-pointer]="isEditableMonth(i) && m.pendingRequest?.status !== 'pending'"
-        [class.hover:bg-gray-100]="isEditableMonth(i) && m.pendingRequest?.status !== 'pending'"
-        [class.opacity-60]="m.pendingRequest?.status === 'pending' || !isEditableMonth(i)"
-        [title]="!isEditableMonth(i) ? ('FORECAST.TABLE.MONTH_NOT_EDITABLE' | translate) : (m.pendingRequest?.status === 'pending' ? ('FORECAST.TABLE.PENDING_CHANGE' | translate) : ('FORECAST.TABLE.DBL_CLICK_EDIT' | translate))"
+        [class.cursor-pointer]="m.pendingRequest?.status !== 'pending'"
+        [class.hover:bg-gray-100]="m.pendingRequest?.status !== 'pending'"
+        [class.opacity-60]="m.pendingRequest?.status === 'pending'"
+        [class.bg-blue-50]="isDraft(dist.id, i)"
+        [title]="m.pendingRequest?.status === 'pending' ? ('FORECAST.TABLE.PENDING_CHANGE' | translate) : ('FORECAST.TABLE.DBL_CLICK_EDIT' | translate)"
         (dblclick)="onCellDblClick(dist, i)">
         @if (isEditing(dist.id, i)) {
           <input
@@ -100,26 +202,67 @@
             class="fc-edit-input w-24 border border-gray-400 rounded px-1.5 py-0.5 text-right text-xs focus:outline-none focus:ring-2 focus:ring-gray-300"
             [value]="editingValue()"
             (input)="editingValue.set($any($event.target).value)"
-            (blur)="submitChangeRequest(dist.id, i)"
+            (blur)="commitEdit(dist, i)"
             (keydown)="handleKeydown($event, dist.id, i)">
         } @else if (isSubmitting(dist.id, i)) {
           <span class="italic text-gray-400">{{ 'FORECAST.TABLE.SENDING' | translate }}</span>
+        } @else if (isDraft(dist.id, i)) {
+          <span class="inline-flex items-center justify-end gap-1.5">
+            <span class="text-[10px] text-gray-400 line-through">$ {{ m.forecast | number:'1.0-0' }}</span>
+            <span class="font-semibold text-blue-700">$ {{ draftValue(dist.id, i) | number:'1.0-0' }}</span>
+            <button
+              type="button"
+              class="shrink-0 text-gray-400 hover:text-red-600 hover:cursor-pointer"
+              [title]="'FORECAST.TABLE.DISCARD_ONE' | translate"
+              (click)="discardDraft(dist.id, i)">
+              <lucide-icon name="x" size="11"></lucide-icon>
+            </button>
+          </span>
         } @else {
           $ {{ m.forecast | number:'1.0-0' }}
         }
       </td>
     }
-    <td class="px-3 py-1.5 text-right text-xs font-semibold text-gray-600 whitespace-nowrap border-l border-gray-100">
-      $ {{ rowTotal(dist) | number:'1.0-0' }}
+    <td
+      [class]="'px-3 py-1.5 text-right text-xs font-semibold whitespace-nowrap border-l border-gray-100 ' + (exceedsTarget(dist) ? 'bg-red-50 text-red-700' : 'text-gray-600')"
+      [class.cursor-pointer]="canEditAnnualTarget() && !isEditingTarget(dist.id)"
+      [title]="canEditAnnualTarget() ? ('FORECAST.TABLE.ANNUAL_TARGET_DBL_CLICK' | translate) : ''"
+      (dblclick)="startEditTarget(dist)">
+      @if (isEditingTarget(dist.id)) {
+        <input
+          type="text"
+          inputmode="numeric"
+          class="fc-target-input w-24 border border-gray-400 rounded px-1.5 py-0.5 text-right text-xs focus:outline-none focus:ring-2 focus:ring-gray-300"
+          [value]="editingTargetValue()"
+          [placeholder]="'FORECAST.TABLE.ANNUAL_TARGET_PLACEHOLDER' | translate"
+          (input)="editingTargetValue.set($any($event.target).value)"
+          (blur)="commitTargetEdit(dist)"
+          (keydown)="handleTargetKeydown($event)">
+      } @else if (savingTargetId() === dist.id) {
+        <span class="italic text-gray-400">{{ 'FORECAST.TABLE.SENDING' | translate }}</span>
+      } @else {
+        <div class="flex flex-col items-end leading-tight">
+          <span>$ {{ projectedTotal(dist) | number:'1.0-0' }}</span>
+          @if (dist.annualTarget !== null) {
+            <span [class]="exceedsTarget(dist) ? 'text-[10px] font-semibold text-red-600' : 'text-[10px] font-normal text-gray-400'">
+              {{ 'FORECAST.TABLE.ANNUAL_TARGET_SHORT' | translate }} $ {{ dist.annualTarget | number:'1.0-0' }}
+            </span>
+          } @else {
+            <span class="text-[10px] font-normal text-gray-300">
+              {{ 'FORECAST.TABLE.ANNUAL_TARGET_NONE' | translate }}
+            </span>
+          }
+        </div>
+      }
     </td>
   </tr>
 
   <!-- Modificación row -->
   <tr [class]="hasAnyPending(dist) ? 'bg-amber-50' : 'bg-white'">
-    <td class="px-3 py-1.5 whitespace-nowrap">
+    <td class="sticky left-36 sm:left-72 z-10 px-1.5 sm:px-3 py-1.5 whitespace-nowrap border-r border-gray-200 w-20 min-w-20 max-w-20 sm:w-48 sm:min-w-48 sm:max-w-48" [class.bg-amber-50]="hasAnyPending(dist)" [class.bg-white]="!hasAnyPending(dist)">
       <span [class]="hasAnyPending(dist)
-        ? 'text-[11px] font-semibold text-amber-600 uppercase tracking-wide'
-        : 'text-[11px] font-semibold text-gray-300 uppercase tracking-wide'">
+        ? 'block truncate text-[9px] sm:text-[11px] font-semibold text-amber-600 uppercase tracking-wide'
+        : 'block truncate text-[9px] sm:text-[11px] font-semibold text-gray-300 uppercase tracking-wide'">
         {{ 'FORECAST.TABLE.LABEL_MODIFICATION' | translate }}
       </span>
     </td>
@@ -145,8 +288,8 @@
 
   <!-- Ventas row -->
   <tr class="bg-white">
-    <td class="px-3 py-1.5 whitespace-nowrap">
-      <span class="text-[11px] font-semibold text-gray-400 uppercase tracking-wide">{{ 'FORECAST.TABLE.LABEL_SALES' | translate }}</span>
+    <td class="sticky left-36 sm:left-72 z-10 px-1.5 sm:px-3 py-1.5 whitespace-nowrap bg-white border-r border-gray-200 w-20 min-w-20 max-w-20 sm:w-48 sm:min-w-48 sm:max-w-48">
+      <span class="block truncate text-[9px] sm:text-[11px] font-semibold text-gray-400 uppercase tracking-wide">{{ 'FORECAST.TABLE.LABEL_SALES' | translate }}</span>
     </td>
     @for (m of dist.months; track $index) {
       <td
@@ -165,12 +308,12 @@
 
 <ng-template #memberRow let-member let-isLast="isLast" let-closing="closing">
   <tr class="border-t border-gray-100 bg-white hover:bg-gray-50/70 transition-colors" [class.fc-row-enter]="!closing" [class.fc-row-closing]="closing">
-    <td class="sticky left-0 z-10 py-2 pl-12 pr-4 text-xs text-gray-600 whitespace-nowrap bg-white border-r border-gray-200"
+    <td class="sticky left-0 z-10 py-2 pl-6 sm:pl-12 pr-3 sm:pr-4 text-xs text-gray-600 truncate bg-white w-36 min-w-36 max-w-36 sm:w-72 sm:min-w-72 sm:max-w-72"
       [style.box-shadow]="groupRail(true, isLast)">
       {{member.id}} - {{ member.name }}
     </td>
-    <td class="px-3 py-1.5 whitespace-nowrap">
-      <span class="text-[11px] font-semibold text-gray-400 uppercase tracking-wide">{{ 'FORECAST.TABLE.LABEL_SALES' | translate }}</span>
+    <td class="sticky left-36 sm:left-72 z-10 px-1.5 sm:px-3 py-1.5 whitespace-nowrap bg-white border-r border-gray-200 w-20 min-w-20 max-w-20 sm:w-48 sm:min-w-48 sm:max-w-48">
+      <span class="block truncate text-[9px] sm:text-[11px] font-semibold text-gray-400 uppercase tracking-wide">{{ 'FORECAST.TABLE.LABEL_SALES' | translate }}</span>
     </td>
     @for (sales of member.monthlySales; track $index) {
       <td

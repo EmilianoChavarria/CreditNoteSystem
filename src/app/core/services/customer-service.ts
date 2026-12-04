@@ -6,6 +6,7 @@ import { ApiResponse } from '../../data/interfaces/ApiResponse-interface';
 
 export interface UpdateClientExtPayload {
   area?: string | null;
+  csLeaderId?: number | null;
   salesEngineerId?: number | null;
   salesManagerId?: number | null;
   processorId?: number | null;
@@ -273,6 +274,16 @@ export class CustomerService {
 
   updateClientExt(idCliente: string, payload: UpdateClientExtPayload): Observable<void> {
     return this._httpService.put<void>(`/forecast/clients/${encodeURIComponent(idCliente)}/ext`, payload).pipe(
+      map(() => undefined),
+      catchError((error) => {
+        console.log(error);
+        return throwError(() => error);
+      })
+    );
+  }
+
+  updateReturnsEmails(idCliente: string, emails: string[]): Observable<void> {
+    return this._httpService.put<void>(`/customers/${encodeURIComponent(idCliente)}/returns-emails`, { emails }).pipe(
       map(() => undefined),
       catchError((error) => {
         console.log(error);

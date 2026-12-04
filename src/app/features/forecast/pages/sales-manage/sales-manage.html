@@ -1,12 +1,13 @@
-<div class="min-h-screen bg-gray-50 p-6">
+<div class="min-h-screen bg-gray-50 p-4 sm:p-6">
 
   <!-- Title + actions -->
-  <div class="flex items-start justify-between mb-6">
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between mb-6">
     <div>
-      <h1 class="text-2xl font-bold text-gray-800">{{ 'FORECAST.SALES_MANAGE.TITLE' | translate }} {{ activeYear() }}</h1>
+      <h1 class="text-xl sm:text-2xl font-bold text-gray-800">{{ 'FORECAST.SALES_MANAGE.TITLE' | translate }} {{ activeYear() }}</h1>
       <p class="text-sm text-gray-400 mt-1">{{ 'FORECAST.SALES_MANAGE.DESCRIPTION' | translate }}</p>
     </div>
-    <div class="flex gap-2 mt-1">
+    <div class="flex flex-wrap gap-2 sm:mt-1">
+      @if (canSeeMyRequests()) {
       <button
         type="button"
         (click)="showMyRequestsModal.set(true)"
@@ -14,6 +15,8 @@
         <lucide-icon name="file-text" size="14"></lucide-icon>
         {{ 'FORECAST.SALES_MANAGE.MY_REQUESTS_BTN' | translate }}
       </button>
+      }
+      @if (canSeePendingApprovals()) {
       <button
         type="button"
         (click)="showPendingApprovalsModal.set(true)"
@@ -26,6 +29,7 @@
           </span>
         }
       </button>
+      }
     </div>
   </div>
 
@@ -84,10 +88,10 @@
 
 
   <!-- Title + actions -->
-  <div class="flex items-start justify-between mb-6 ">
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between mb-6">
 
     <!-- Period + year selector -->
-    <div class="flex items-center justify-between gap-x-6">
+    <div class="flex flex-wrap items-center gap-3 sm:gap-x-6">
       <div class="flex items-center gap-2 text-sm text-gray-500">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -98,8 +102,8 @@
       <div class="flex items-center gap-0.5 bg-white border border-gray-200 rounded-full px-1 py-1 shadow-sm">
         @for (year of years; track year) {
         <button type="button" (click)="selectYear(year)" [class]="activeYear() === year
-            ? 'bg-[#ff8200] text-white px-5 py-1.5 rounded-full text-sm font-semibold transition'
-            : 'text-gray-500 px-5 py-1.5 rounded-full text-sm hover:text-gray-800 transition'">
+            ? 'bg-[#ff8200] text-white px-3 sm:px-5 py-1.5 rounded-full text-sm font-semibold transition'
+            : 'text-gray-500 px-3 sm:px-5 py-1.5 rounded-full text-sm hover:text-gray-800 transition'">
           {{ year }}
         </button>
         }
@@ -107,7 +111,93 @@
     </div>
 
     <!-- Template buttons -->
-    <div class="mt-1 flex gap-x-2">
+    <div class="flex flex-wrap gap-2 sm:mt-1">
+      <!-- Exportar a Excel (nacionales): un renglón por cliente con forecast y ventas de cada mes -->
+      @if (canChooseExportScope()) {
+      <app-popover position="bottom-right" width="260px">
+        <button trigger type="button" [disabled]="exportingExcel() !== null"
+          class="w-full sm:w-auto inline-flex items-center gap-2 rounded-md border border-emerald-300 bg-white px-3 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-50 transition disabled:opacity-50 disabled:cursor-not-allowed">
+          @if (exportingExcel() === 'nacionales') {
+          <svg class="animate-spin w-3.5 h-3.5" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+          </svg>
+          } @else {
+          <lucide-icon name="file-spreadsheet" class="my-auto" size="14"></lucide-icon>
+          }
+          {{ 'FORECAST.SALES_MANAGE.EXPORT_EXCEL_NATIONAL' | translate }}
+        </button>
+        <div content class="p-2 space-y-1">
+          <button type="button" [disabled]="!currentEngineerId()" (click)="exportExcel('engineer', 'nacionales')"
+            class="w-full flex items-center gap-2 px-3 py-2 text-sm rounded-md hover:bg-gray-100 transition text-left text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed">
+            <lucide-icon name="user" size="16"></lucide-icon>
+            {{ 'FORECAST.SALES_MANAGE.EXPORT_EXCEL_ENGINEER' | translate }}
+          </button>
+          <button type="button" (click)="exportExcel('all', 'nacionales')"
+            class="w-full flex items-center gap-2 px-3 py-2 text-sm rounded-md hover:bg-gray-100 transition text-left text-gray-700">
+            <lucide-icon name="users" size="16"></lucide-icon>
+            {{ (isForecastAdmin() ? 'FORECAST.SALES_MANAGE.EXPORT_EXCEL_ALL' : 'FORECAST.SALES_MANAGE.EXPORT_EXCEL_MY_ENGINEERS') | translate }}
+          </button>
+        </div>
+      </app-popover>
+      } @else {
+      <button type="button" [disabled]="exportingExcel() !== null" (click)="exportExcel('engineer', 'nacionales')"
+        class="inline-flex items-center gap-2 rounded-md border border-emerald-300 bg-white px-3 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-50 transition disabled:opacity-50 disabled:cursor-not-allowed">
+        @if (exportingExcel() === 'nacionales') {
+          <svg class="animate-spin w-3.5 h-3.5" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+          </svg>
+        } @else {
+        <lucide-icon name="file-spreadsheet" class="my-auto" size="14"></lucide-icon>
+        }
+        {{ 'FORECAST.SALES_MANAGE.EXPORT_EXCEL_NATIONAL' | translate }}
+      </button>
+      }
+
+      <!-- Exportar a Excel (extranjeros): un renglón por cliente con forecast y ventas de cada mes -->
+      @if (canChooseExportScope()) {
+      <app-popover position="bottom-right" width="260px">
+        <button trigger type="button" [disabled]="exportingExcel() !== null"
+          class="w-full sm:w-auto inline-flex items-center gap-2 rounded-md border border-emerald-300 bg-white px-3 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-50 transition disabled:opacity-50 disabled:cursor-not-allowed">
+          @if (exportingExcel() === 'extranjeros') {
+          <svg class="animate-spin w-3.5 h-3.5" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+          </svg>
+          } @else {
+          <lucide-icon name="file-spreadsheet" class="my-auto" size="14"></lucide-icon>
+          }
+          {{ 'FORECAST.SALES_MANAGE.EXPORT_EXCEL_FOREIGN' | translate }}
+        </button>
+        <div content class="p-2 space-y-1">
+          <button type="button" [disabled]="!currentEngineerId()" (click)="exportExcel('engineer', 'extranjeros')"
+            class="w-full flex items-center gap-2 px-3 py-2 text-sm rounded-md hover:bg-gray-100 transition text-left text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed">
+            <lucide-icon name="user" size="16"></lucide-icon>
+            {{ 'FORECAST.SALES_MANAGE.EXPORT_EXCEL_ENGINEER' | translate }}
+          </button>
+          <button type="button" (click)="exportExcel('all', 'extranjeros')"
+            class="w-full flex items-center gap-2 px-3 py-2 text-sm rounded-md hover:bg-gray-100 transition text-left text-gray-700">
+            <lucide-icon name="users" size="16"></lucide-icon>
+            {{ (isForecastAdmin() ? 'FORECAST.SALES_MANAGE.EXPORT_EXCEL_ALL' : 'FORECAST.SALES_MANAGE.EXPORT_EXCEL_MY_ENGINEERS') | translate }}
+          </button>
+        </div>
+      </app-popover>
+      } @else {
+      <button type="button" [disabled]="exportingExcel() !== null" (click)="exportExcel('engineer', 'extranjeros')"
+        class="inline-flex items-center gap-2 rounded-md border border-emerald-300 bg-white px-3 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-50 transition disabled:opacity-50 disabled:cursor-not-allowed">
+        @if (exportingExcel() === 'extranjeros') {
+          <svg class="animate-spin w-3.5 h-3.5" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+          </svg>
+        } @else {
+        <lucide-icon name="file-spreadsheet" class="my-auto" size="14"></lucide-icon>
+        }
+        {{ 'FORECAST.SALES_MANAGE.EXPORT_EXCEL_FOREIGN' | translate }}
+      </button>
+      }
+
       @if (isForecastAdmin()) {
       <app-popover position="bottom-right" width="240px">
         <button trigger type="button" [disabled]="downloadingTemplate()"
@@ -156,11 +246,11 @@
   @if ((!isSalesManager() && !isForecastAdmin()) || selectedEngineer() || showAll()) {
   <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden mb-6">
     <app-forecast-table [distributors]="distributors()" [year]="activeYear()" [loading]="loading()"
-      (refreshNeeded)="onRefreshNeeded()" />
+      [canEditAnnualTarget]="canEditAnnualTarget()" (refreshNeeded)="onRefreshNeeded()" />
   </div>
 
   <!-- Distributors (foreign clients) table -->
-  <div class="flex items-center gap-2 mb-3">
+  <div class="flex flex-wrap items-center gap-2 mb-3">
     <span class="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-blue-600">
       {{ 'FORECAST.SALES_MANAGE.DISTRIBUTORS_BADGE' | translate }}
     </span>
@@ -168,18 +258,18 @@
   </div>
   <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden mb-6">
     <app-forecast-table [distributors]="foreignDistributors()" [year]="activeYear()" [loading]="foreignLoading()"
-      mode="distributor" (refreshNeeded)="onRefreshNeeded()" />
+      mode="distributor" [canEditAnnualTarget]="canEditAnnualTarget()" (refreshNeeded)="onRefreshNeeded()" />
   </div>
 
   <!-- Summary cards -->
   <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
     <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
       <p class="text-xs text-gray-400 mb-2">{{ 'FORECAST.SALES_MANAGE.TOTAL_ANNUAL' | translate }}</p>
-      <p class="text-2xl font-bold text-gray-800">$ {{ grandTotal() | number:'1.0-0' }}</p>
+      <p class="text-xl sm:text-2xl font-bold text-gray-800">$ {{ grandTotal() | number:'1.0-0' }}</p>
     </div>
     <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
       <p class="text-xs text-gray-400 mb-2">{{ 'FORECAST.SALES_MANAGE.ACTIVE_CLIENTS' | translate }}</p>
-      <p class="text-2xl font-bold text-gray-800">{{ activeClientsCount() }}</p>
+      <p class="text-xl sm:text-2xl font-bold text-gray-800">{{ activeClientsCount() }}</p>
     </div>
   </div>
   } @else {

@@ -46,8 +46,11 @@
                         @case ('idCliente') {
                         <span class="font-medium text-gray-600">{{ item.idCliente }}</span>
                         }
+                        @case ('sapName') {
+                        <span class="font-medium text-gray-800">{{ item.sapName || '—' }}</span>
+                        }
                         @case ('razonSocial') {
-                        <span class="font-medium text-gray-800">{{ item.razonSocial }}</span>
+                        <span class="font-medium text-gray-500">{{ item.razonSocial }}</span>
                         }
                         @case ('rfc') {
                         <span class="font-medium tracking-wide text-gray-700">{{ item.rfc }}</span>
@@ -86,6 +89,12 @@
                             } @else {
                             <span class="text-gray-400">—</span>
                             }
+                        }
+                        @case ('salesEngineerName') {
+                        <span class="font-medium text-gray-600">{{ item.salesEngineerName ?? '—' }}</span>
+                        }
+                        @case ('salesManagerName') {
+                        <span class="font-medium text-gray-600">{{ item.salesManagerName ?? '—' }}</span>
                         }
                         }
                     </div>
