@@ -50,6 +50,22 @@ export class RequestInfoModal {
   readonly returnOrderData = signal<ReturnOrderRequestByRequestData | null>(null);
   readonly showReturnOrderItemsModal = signal(false);
 
+  /** Desglose de la orden de devolución: subtotal, cargo, descuento y total sin IVA. */
+  readonly returnOrderSummary = computed(() => {
+    const ro = this.returnOrderData();
+    if (!ro) return null;
+    const subtotal = Number(ro.globalSubTotal) || 0;
+    const percent = Number(ro.returnOrder?.customRate ?? ro.returnOrder?.chargeType?.percentage) || 0;
+    const chargeAmount = subtotal * (percent / 100);
+    const discount = Number(ro.returnOrder?.discountAmount) || 0;
+    return {
+      subtotal,
+      discount,
+      discountReason: (ro.returnOrder?.discountReason ?? '').trim(),
+      total: Math.max(0, subtotal - chargeAmount - discount),
+    };
+  });
+
   readonly effectiveCurrency = computed(() =>
     this.returnOrderData()?.returnOrder?.currency ?? this.request()?.currency ?? 'MXN'
   );
